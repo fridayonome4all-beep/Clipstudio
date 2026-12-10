@@ -13,6 +13,9 @@ import {
   detectSilences,
   COLOR_FILTERS,
   validatePreset,
+  hermiteInterpolate,
+  calculateMicroEdge,
+  softLimitAudio,
 } from './exportUtils';
 
 test('f2 formats seconds into MM:SS correctly', () => {
@@ -123,3 +126,44 @@ test('COLOR_FILTERS contains expected preset keys', () => {
   assert.ok('vintage' in COLOR_FILTERS);
   assert.ok('highcontrast' in COLOR_FILTERS);
 });
+
+test('hermiteInterpolate produces smooth continuous curve with zero flat-spot clicks', () => {
+  // Test smooth interpolation of 44.1kHz sine wave across 48kHz sampling points
+  const sine44k = new Float32Array(441);
+  for (let i = 0; i < 441; i++) {
+    sine44k[i] = Math.sin(2 * Math.PI * 440 * (i / 44100));
+  }
+  // Interpolate at fractional position 10.5
+  const mid = hermiteInterpolate(sine44k, 10.5);
+  const expected = Math.sin(2 * Math.PI * 440 * (10.5 / 44100));
+  assert.ok(Math.abs(mid - expected) < 0.005, 'Hermite interpolation matches sine wave curve within 0.5%');
+
+  // Verify that integer positions return exact sample values
+  assert.equal(hermiteInterpolate(sine44k, 5.0), sine44k[5]);
+  assert.equal(hermiteInterpolate(sine44k, 20.0), sine44k[20]);
+});
+
+test('calculateMicroEdge prevents boundary clicks with 2.5ms micro-ramp', () => {
+  const segStart = 2.0;
+  const segDur = 3.0; // 2.0s to 5.0s
+  // Start of cut
+  assert.equal(calculateMicroEdge(2.0, segStart, segDur), 0);
+  // Full volume inside
+  assert.equal(calculateMicroEdge(3.0, segStart, segDur), 1.0);
+  // End of cut
+  assert.equal(calculateMicroEdge(5.0, segStart, segDur), 0);
+});
+
+test('softLimitAudio preserves linear audio and smoothly soft-clips overshoots', () => {
+  // Linear range (-0.98 to +0.98) must be completely untouched
+  assert.equal(softLimitAudio(0), 0);
+  assert.equal(softLimitAudio(0.5), 0.5);
+  assert.equal(softLimitAudio(-0.8), -0.8);
+
+  // Overshoots must not hard clip or exceed 1.0
+  const peak = softLimitAudio(1.5);
+  assert.ok(peak > 0.98 && peak <= 1.0, 'Pushed audio soft-compresses without harsh square-wave clipping');
+  const negPeak = softLimitAudio(-1.5);
+  assert.ok(negPeak < -0.98 && negPeak >= -1.0, 'Negative pushed audio soft-compresses safely');
+});
+

@@ -112,6 +112,12 @@ Return ONLY a clean JSON array with no markdown code fences, matching this struc
   }
 });
 
+// Tell browser to flush internal HTTP network disk cache & client storage
+app.post('/api/clear-site-cache', (_req, res) => {
+  res.setHeader('Clear-Site-Data', '"cache", "storage"');
+  res.json({ ok: true });
+});
+
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {

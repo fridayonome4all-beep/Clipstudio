@@ -167,3 +167,36 @@ export function validatePreset(p: unknown): ProjectPreset | null {
     fmt: o.fmt === '9:16' ? '9:16' : '16:9',
   };
 }
+
+export function getAudioSample(chan: ArrayLike<number>, idx: number): number {
+  if (idx < 0) return chan[0] || 0;
+  if (idx >= chan.length) return chan[chan.length - 1] || 0;
+  return chan[idx];
+}
+
+export function hermiteInterpolate(chan: ArrayLike<number>, pos: number): number {
+  const i1 = Math.floor(pos);
+  const f = pos - i1;
+  const y0 = getAudioSample(chan, i1 - 1);
+  const y1 = getAudioSample(chan, i1);
+  const y2 = getAudioSample(chan, i1 + 1);
+  const y3 = getAudioSample(chan, i1 + 2);
+  const c0 = y1;
+  const c1 = 0.5 * (y2 - y0);
+  const c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+  const c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+  return ((c3 * f + c2) * f + c1) * f + c0;
+}
+
+export function calculateMicroEdge(t: number, segStart: number, segDur: number, rampDuration = 0.0025): number {
+  const rIn = (t - segStart) / rampDuration;
+  const rOut = (segStart + segDur - t) / rampDuration;
+  return Math.max(0, Math.min(1, Math.min(rIn, rOut)));
+}
+
+export function softLimitAudio(x: number): number {
+  if (x > 0.98) return 0.98 + 0.02 * Math.tanh((x - 0.98) / 0.02);
+  if (x < -0.98) return -0.98 + 0.02 * Math.tanh((x + 0.98) / 0.02);
+  return x;
+}
+
